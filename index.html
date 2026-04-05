@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏆 نظام النقاط</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060010;
+    --panel: rgba(255,255,255,0.03);
+    --border: rgba(255,255,255,0.1);
+    --glow: 0 0 24px rgba(0,245,255,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Tajawal', sans-serif;
+    background: var(--bg);
+    color: white;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated bg grid */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+    animation: gridMove 20s linear infinite;
+  }
+  @keyframes gridMove { from{background-position:0 0} to{background-position:48px 48px} }
+
+  /* Stars */
+  #stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .star { position: absolute; border-radius: 50%; background: white;
+    animation: tw var(--d) ease-in-out infinite alternate; }
+  @keyframes tw { from{opacity:.05} to{opacity:.85} }
+
+  /* Confetti canvas */
+  #confetti { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
+
+  /* ===== LAYOUT ===== */
+  #wrapper {
+    position: relative; z-index: 1;
+    max-width: 1100px; margin: 0 auto;
+    padding: 20px 16px 60px;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+  }
+
+  /* Header */
+  .page-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(11px, 2.2vw, 17px);
+    color: #00f5ff;
+    text-shadow: 0 0 30px rgba(0,245,255,0.7), 0 0 60px rgba(0,245,255,0.3);
+    text-align: center; letter-spacing: 3px; line-height: 2;
+  }
+
+  /* Reset button */
+  .reset-btn {
+    padding: 10px 26px;
+    border-radius: 10px;
+    border: 2px solid rgba(255,68,68,0.5);
+    background: rgba(255,68,68,0.08);
+    color: #ff8888; font-family: 'Tajawal', sans-serif;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .reset-btn:hover { background: rgba(255,68,68,0.2); transform: scale(1.04); }
+
+  /* ===== LEADERBOARD strip ===== */
+  #leaderboard {
+    width: 100%;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 14px;
+    padding: 14px 20px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    justify-content: center;
+  }
+  .lead-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px; color: rgba(0,245,255,0.5); letter-spacing: 2px;
+    width: 100%; text-align: center; margin-bottom: 4px;
+  }
+  .lead-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 20px;
+    font-size: 14px; font-weight: 900;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    transition: all 0.3s;
+  }
+  .lead-item.first  { border-color: #ffd700; background: rgba(255,215,0,0.12); color: #ffd700; box-shadow: 0 0 14px rgba(255,215,0,0.3); }
+  .lead-item.second { border-color: #aaa; background: rgba(180,180,180,0.1); color: #ccc; }
+  .lead-item.third  { border-color: #cd7f32; background: rgba(205,127,50,0.1); color: #e0956a; }
+  .lead-rank { font-family: 'Press Start 2P', monospace; font-size: 10px; }
+
+  /* ===== TEAMS GRID ===== */
+  #teams-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    width: 100%;
+  }
+
+  @media (max-width: 700px) {
+    #teams-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 440px) {
+    #teams-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ===== TEAM CARD ===== */
+  .team-card {
+    border-radius: 18px;
+    padding: 20px 16px 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    position: relative; overflow: hidden;
+    transition: transform 0.2s;
+    border: 2px solid transparent;
+  }
+  .team-card:hover { transform: translateY(-3px); }
+
+  /* Card bg glow orb */
+  .team-card .orb {
+    position: absolute; width: 160px; height: 160px; border-radius: 50%;
+    filter: blur(60px); opacity: 0.18; pointer-events: none;
+    top: -40px; left: 50%; transform: translateX(-50%);
+  }
+
+  /* Scanlines */
+  .team-card::after {
+    content: '';
+    position: absolute; inset: 0; border-radius: 18px; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.06) 3px, rgba(0,0,0,0.06) 6px);
+  }
+
+  /* Team number badge */
+  .team-number {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px; letter-spacing: 2px;
+    opacity: 0.6; position: relative; z-index: 1;
+  }
+
+  /* Team name */
+  .team-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(14px, 3vw, 20px);
+    position: relative; z-index: 1;
+    text-shadow: 0 0 20px currentColor;
+  }
+
+  /* Stars display */
+  .stars-row {
+    display: flex; flex-wrap: wrap; gap: 5px; justify-content: center;
+    min-height: 36px; position: relative; z-index: 1;
+  }
+  .star-icon {
+    font-size: 22px;
+    animation: starPop 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+    filter: drop-shadow(0 0 6px #ffdd00);
+  }
+  .star-icon.wrong {
+    filter: drop-shadow(0 0 6px #ff4444);
+    animation: wrongShake 0.4s ease both;
+  }
+  @keyframes starPop  { from{transform:scale(0) rotate(-30deg);opacity:0} to{transform:scale(1) rotate(0);opacity:1} }
+  @keyframes wrongShake {
+    0%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)}
+    60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} 100%{transform:translateX(0)}
+  }
+
+  /* Score number */
+  .score-num {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(26px, 5vw, 38px);
+    position: relative; z-index: 1;
+    transition: transform 0.2s;
+  }
+  .score-num.bump { animation: scoreBump 0.35s cubic-bezier(0.34,1.56,0.64,1); }
+  @keyframes scoreBump { 0%{transform:scale(1)} 50%{transform:scale(1.4)} 100%{transform:scale(1)} }
+
+  /* Action buttons */
+  .btn-row {
+    display: flex; gap: 8px; position: relative; z-index: 1; width: 100%;
+  }
+  .act-btn {
+    flex: 1; padding: 10px 4px;
+    border-radius: 10px; border: 2px solid;
+    font-family: 'Tajawal', sans-serif; font-size: 15px; font-weight: 900;
+    cursor: pointer; transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  .act-btn:active { transform: scale(0.92); }
+  .btn-star {
+    border-color: rgba(255,221,0,0.6);
+    background: rgba(255,221,0,0.1);
+    color: #ffdd00;
+  }
+  .btn-star:hover { background: rgba(255,221,0,0.25); box-shadow: 0 0 16px rgba(255,221,0,0.4); }
+  .btn-wrong {
+    border-color: rgba(255,68,68,0.5);
+    background: rgba(255,68,68,0.08);
+    color: #ff6666;
+  }
+  .btn-wrong:hover { background: rgba(255,68,68,0.2); box-shadow: 0 0 16px rgba(255,68,68,0.3); }
+  .btn-minus {
+    border-color: rgba(180,180,255,0.3);
+    background: rgba(180,180,255,0.05);
+    color: rgba(200,200,255,0.7);
+    font-size: 20px;
+    max-width: 44px;
+  }
+  .btn-minus:hover { background: rgba(180,180,255,0.15); }
+
+  /* Rank badge top-left */
+  .rank-badge {
+    position: absolute; top: 10px; left: 10px; z-index: 2;
+    width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 900;
+    background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15);
+    transition: all 0.5s;
+  }
+  .rank-badge.r1 { background: rgba(255,215,0,0.25); border-color: #ffd700; color: #ffd700; }
+  .rank-badge.r2 { background: rgba(180,180,180,0.2); border-color: #aaa; color: #ccc; }
+  .rank-badge.r3 { background: rgba(205,127,50,0.2); border-color: #cd7f32; color: #e0956a; }
+
+  /* Flash overlay on score change */
+  .flash {
+    position: absolute; inset: 0; border-radius: 18px;
+    pointer-events: none; z-index: 5; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .flash.show { opacity: 1; }
+
+  /* Floating +1 / ✕ popup */
+  .float-pop {
+    position: absolute; z-index: 10;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 18px; font-weight: 900;
+    pointer-events: none;
+    animation: floatUp 0.9s ease-out forwards;
+    top: 30%; left: 50%; transform: translateX(-50%);
+  }
+  @keyframes floatUp {
+    0%  { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    80% { opacity: 1; }
+    100%{ opacity: 0; transform: translateX(-50%) translateY(-70px) scale(0.7); }
+  }
+
+  /* ===== COLOR THEMES (6 teams) ===== */
+  /* 1 – Cyan */
+  .t1 { background: linear-gradient(160deg,#001a22,#002030); border-color: rgba(0,245,255,0.4); }
+  .t1 .orb   { background: #00f5ff; }
+  .t1 .team-name  { color: #00f5ff; }
+  .t1 .score-num  { color: #00f5ff; }
+  .t1 .team-number{ color: rgba(0,245,255,0.5); }
+  /* 2 – Gold */
+  .t2 { background: linear-gradient(160deg,#1a1400,#221900); border-color: rgba(255,210,0,0.4); }
+  .t2 .orb   { background: #ffd700; }
+  .t2 .team-name  { color: #ffd700; }
+  .t2 .score-num  { color: #ffd700; }
+  .t2 .team-number{ color: rgba(255,210,0,0.5); }
+  /* 3 – Pink */
+  .t3 { background: linear-gradient(160deg,#1a0018,#220022); border-color: rgba(255,0,200,0.4); }
+  .t3 .orb   { background: #ff00cc; }
+  .t3 .team-name  { color: #ff66ee; }
+  .t3 .score-num  { color: #ff66ee; }
+  .t3 .team-number{ color: rgba(255,0,200,0.5); }
+  /* 4 – Green */
+  .t4 { background: linear-gradient(160deg,#001800,#002000); border-color: rgba(0,255,100,0.4); }
+  .t4 .orb   { background: #00ff66; }
+  .t4 .team-name  { color: #44ff88; }
+  .t4 .score-num  { color: #44ff88; }
+  .t4 .team-number{ color: rgba(0,255,100,0.5); }
+  /* 5 – Orange */
+  .t5 { background: linear-gradient(160deg,#1a0800,#221000); border-color: rgba(255,130,0,0.4); }
+  .t5 .orb   { background: #ff8800; }
+  .t5 .team-name  { color: #ffaa44; }
+  .t5 .score-num  { color: #ffaa44; }
+  .t5 .team-number{ color: rgba(255,130,0,0.5); }
+  /* 6 – Purple */
+  .t6 { background: linear-gradient(160deg,#0a0020,#100028); border-color: rgba(150,80,255,0.4); }
+  .t6 .orb   { background: #9955ff; }
+  .t6 .team-name  { color: #bb88ff; }
+  .t6 .score-num  { color: #bb88ff; }
+  .t6 .team-number{ color: rgba(150,80,255,0.5); }
+
+  /* Winner overlay */
+  #winner-overlay {
+    display: none; position: fixed; inset: 0; z-index: 800;
+    background: rgba(6,0,16,0.92);
+    flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    animation: fadeIn 0.5s ease;
+  }
+  #winner-overlay.show { display: flex; }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  .win-trophy { font-size: 90px; animation: bounce 0.9s ease-in-out infinite alternate; }
+  @keyframes bounce { from{transform:translateY(0)} to{transform:translateY(-22px)} }
+  .win-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(13px,3vw,20px);
+    color: #ffd700; text-shadow: 0 0 40px rgba(255,215,0,0.8);
+    text-align: center; line-height: 2;
+  }
+  .win-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(18px,4vw,30px);
+    text-align: center; text-shadow: 0 0 30px currentColor;
+  }
+  .win-score { font-size: 18px; color: rgba(255,255,255,0.6); }
+  .win-close {
+    padding: 12px 32px; border-radius: 10px;
+    border: 2px solid rgba(255,215,0,0.5); background: rgba(255,215,0,0.1);
+    color: #ffd700; font-family: 'Tajawal',sans-serif; font-size: 16px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; margin-top: 8px;
+  }
+  .win-close:hover { background: rgba(255,215,0,0.25); }
+
+  /* Win trigger button */
+  .announce-btn {
+    padding: 12px 28px; border-radius: 10px;
+    border: 2px solid rgba(255,215,0,0.4); background: rgba(255,215,0,0.07);
+    color: #ffd700; font-family: 'Tajawal',sans-serif; font-size: 16px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s;
+    box-shadow: 0 0 18px rgba(255,215,0,0.2);
+  }
+  .announce-btn:hover { background: rgba(255,215,0,0.18); transform: scale(1.03); }
+</style>
+</head>
+<body>
+
+<canvas id="confetti"></canvas>
+<div id="stars"></div>
+
+<!-- Winner overlay -->
+<div id="winner-overlay">
+  <div class="win-trophy">🏆</div>
+  <div class="win-title">الفائز هو...</div>
+  <div class="win-name" id="win-name-text">الفريق ١</div>
+  <div class="win-score" id="win-score-text">النقاط: ٠</div>
+  <div style="font-size:40px;letter-spacing:6px;margin:4px 0;">⭐⭐⭐</div>
+  <button class="win-close" onclick="closeWinner()">✕ إغلاق</button>
+</div>
+
+<div id="wrapper">
+  <h1 class="page-title">🏆 نظام النقاط<br><span style="color:#ffdd00;font-size:0.7em;">SCORE BOARD</span></h1>
+
+  <!-- Leaderboard strip -->
+  <div id="leaderboard">
+    <div class="lead-label">▶ الترتيب الحالي</div>
+    <!-- filled by JS -->
+  </div>
+
+  <!-- Teams grid -->
+  <div id="teams-grid"></div>
+
+  <!-- Bottom actions -->
+  <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+    <button class="announce-btn" onclick="announceWinner()">🏆 إعلان الفائز</button>
+    <button class="reset-btn" onclick="resetAll()">↺ إعادة ضبط الكل</button>
+  </div>
+</div>
+
+<script>
+// ===== STARS =====
+const starsEl = document.getElementById('stars');
+for (let i = 0; i < 80; i++) {
+  const s = document.createElement('div'); s.className = 'star';
+  const sz = Math.random() * 2.5 + 0.5;
+  s.style.cssText = `width:${sz}px;height:${sz}px;top:${Math.random()*100}%;left:${Math.random()*100}%;--d:${1.5+Math.random()*3}s;animation-delay:${Math.random()*4}s`;
+  starsEl.appendChild(s);
+}
+
+// ===== CONFETTI =====
+const confCv = document.getElementById('confetti');
+const confCx = confCv.getContext('2d');
+let confParts = [];
+function spawnConfetti(x, y, colors) {
+  confCv.width = innerWidth; confCv.height = innerHeight;
+  for (let i = 0; i < 60; i++) confParts.push({
+    x, y, vx: (Math.random()-0.5)*8, vy: Math.random()*-6-2,
+    r: Math.random()*7+3, rot: Math.random()*Math.PI*2, rotV: (Math.random()-0.5)*0.3,
+    color: colors[Math.floor(Math.random()*colors.length)], life: 1
+  });
+  if (!confRunning) animConf();
+}
+let confRunning = false;
+function animConf() {
+  confRunning = true;
+  confCx.clearRect(0, 0, confCv.width, confCv.height);
+  confParts = confParts.filter(p => p.life > 0.02);
+  confParts.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.rot += p.rotV; p.life -= 0.018;
+    confCx.save(); confCx.translate(p.x, p.y); confCx.rotate(p.rot);
+    confCx.globalAlpha = p.life; confCx.fillStyle = p.color;
+    confCx.fillRect(-p.r/2, -p.r/4, p.r, p.r/2); confCx.restore();
+  });
+  if (confParts.length) requestAnimationFrame(animConf);
+  else { confRunning = false; confCx.clearRect(0,0,confCv.width,confCv.height); }
+}
+function bigConfetti() {
+  confCv.width = innerWidth; confCv.height = innerHeight;
+  for (let i = 0; i < 200; i++) confParts.push({
+    x: Math.random()*innerWidth, y: -10,
+    vx: (Math.random()-0.5)*6, vy: Math.random()*4+2,
+    r: Math.random()*9+4, rot: Math.random()*Math.PI*2, rotV: (Math.random()-0.5)*0.2,
+    color: ['#ffd700','#00f5ff','#ff00cc','#00ff88','#ff8800','#bb88ff','#ffffff'][Math.floor(Math.random()*7)],
+    life: 1
+  });
+  if (!confRunning) animConf();
+}
+
+// ===== AUDIO =====
+let AC;
+function getAC() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type, vol, delay) {
+  try {
+    const ac = getAC();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.connect(g); g.connect(ac.destination);
+    o.type = type || 'square'; o.frequency.value = freq;
+    const t = ac.currentTime + (delay || 0);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol || 0.2, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (dur || 0.1));
+    o.start(t); o.stop(t + (dur || 0.1) + 0.02);
+  } catch(e) {}
+}
+
+function sndStar() {
+  // Happy ascending chime
+  tone(523, 0.1, 'sine', 0.25, 0);
+  tone(659, 0.1, 'sine', 0.25, 0.08);
+  tone(784, 0.15,'sine', 0.3,  0.16);
+  tone(1047,0.2, 'sine', 0.2,  0.26);
+}
+function sndWrong() {
+  // Buzzer descend
+  tone(300, 0.12, 'sawtooth', 0.3, 0);
+  tone(220, 0.18, 'sawtooth', 0.25, 0.1);
+  tone(180, 0.2,  'sawtooth', 0.2,  0.22);
+}
+function sndMinus() {
+  tone(440, 0.08, 'sine', 0.15, 0);
+  tone(350, 0.1,  'sine', 0.12, 0.07);
+}
+function sndWin() {
+  const notes = [523,659,784,1047,1175,1319,1568];
+  notes.forEach((f,i) => tone(f, 0.25, 'square', 0.22, i*0.1));
+}
+
+// ===== TEAM DATA =====
+const TEAM_COLORS = [
+  { cls:'t1', accent:'#00f5ff', star:'⭐', wrong:'❌', confetti:['#00f5ff','#00aacc','#ffffff'] },
+  { cls:'t2', accent:'#ffd700', star:'⭐', wrong:'❌', confetti:['#ffd700','#ffaa00','#ffffff'] },
+  { cls:'t3', accent:'#ff66ee', star:'⭐', wrong:'❌', confetti:['#ff66ee','#ff00cc','#ffffff'] },
+  { cls:'t4', accent:'#44ff88', star:'⭐', wrong:'❌', confetti:['#44ff88','#00cc55','#ffffff'] },
+  { cls:'t5', accent:'#ffaa44', star:'⭐', wrong:'❌', confetti:['#ffaa44','#ff7700','#ffffff'] },
+  { cls:'t6', accent:'#bb88ff', star:'⭐', wrong:'❌', confetti:['#bb88ff','#8844ff','#ffffff'] },
+];
+
+const ARABIC_NUMS = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩','١٠','١١','١٢','١٣','١٤','١٥',
+  '١٦','١٧','١٨','١٩','٢٠','٢١','٢٢','٢٣','٢٤','٢٥','٣٠','٣٥','٤٠','٤٥','٥٠'];
+function toAr(n) {
+  if (n <= 25) return ARABIC_NUMS[n] || n;
+  return n.toString().split('').map(d=>ARABIC_NUMS[+d]).join('');
+}
+
+let scores = [0,0,0,0,0,0];
+let wrongCounts = [0,0,0,0,0,0];
+
+// ===== BUILD CARDS =====
+function buildCards() {
+  const grid = document.getElementById('teams-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const c = TEAM_COLORS[i];
+    const card = document.createElement('div');
+    card.className = `team-card ${c.cls}`;
+    card.id = `card-${i}`;
+    card.innerHTML = `
+      <div class="orb"></div>
+      <div class="rank-badge" id="rank-${i}">—</div>
+      <div class="team-number">TEAM ${i+1}</div>
+      <div class="team-name">الفريق ${toAr(i+1)}</div>
+      <div class="stars-row" id="stars-${i}"></div>
+      <div class="score-num" id="score-${i}">٠</div>
+      <div class="btn-row">
+        <button class="act-btn btn-star" onclick="addStar(${i})">⭐ نجمة</button>
+        <button class="act-btn btn-wrong" onclick="addWrong(${i})">❌ خطأ</button>
+        <button class="act-btn btn-minus" onclick="removePoint(${i})" title="حذف نقطة">−</button>
+      </div>
+      <div class="flash" id="flash-${i}"></div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+// ===== STARS ROW =====
+function renderStars(i) {
+  const row = document.getElementById(`stars-${i}`);
+  row.innerHTML = '';
+  const stars = scores[i];
+  const wrongs = wrongCounts[i];
+  for (let s = 0; s < stars; s++) {
+    const el = document.createElement('span');
+    el.className = 'star-icon'; el.textContent = '⭐';
+    row.appendChild(el);
+  }
+  for (let w = 0; w < wrongs; w++) {
+    const el = document.createElement('span');
+    el.className = 'star-icon wrong'; el.textContent = '❌';
+    row.appendChild(el);
+  }
+}
+
+// ===== SCORE DISPLAY =====
+function renderScore(i) {
+  const el = document.getElementById(`score-${i}`);
+  const net = scores[i] - wrongCounts[i];
+  el.textContent = toAr(Math.max(0, net));
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+  setTimeout(() => el.classList.remove('bump'), 400);
+}
+
+// ===== FLASH =====
+function flashCard(i, color) {
+  const f = document.getElementById(`flash-${i}`);
+  f.style.background = color;
+  f.classList.add('show');
+  setTimeout(() => f.classList.remove('show'), 180);
+}
+
+// ===== FLOAT POPUP =====
+function showFloat(i, text, color) {
+  const card = document.getElementById(`card-${i}`);
+  const pop = document.createElement('div');
+  pop.className = 'float-pop';
+  pop.textContent = text; pop.style.color = color;
+  card.appendChild(pop);
+  setTimeout(() => pop.remove(), 950);
+}
+
+// ===== ACTIONS =====
+function addStar(i) {
+  scores[i]++;
+  renderStars(i); renderScore(i);
+  flashCard(i, 'rgba(255,221,0,0.25)');
+  showFloat(i, '+١ ⭐', '#ffdd00');
+  sndStar();
+  const card = document.getElementById(`card-${i}`);
+  const rect = card.getBoundingClientRect();
+  spawnConfetti(rect.left + rect.width/2, rect.top + rect.height/3, TEAM_COLORS[i].confetti);
+  updateLeaderboard();
+}
+
+function addWrong(i) {
+  wrongCounts[i]++;
+  renderStars(i); renderScore(i);
+  flashCard(i, 'rgba(255,68,68,0.25)');
+  showFloat(i, '❌ خطأ', '#ff4444');
+  sndWrong();
+  updateLeaderboard();
+}
+
+function removePoint(i) {
+  if (scores[i] > 0) {
+    scores[i]--;
+  } else if (wrongCounts[i] > 0) {
+    wrongCounts[i]--;
+  }
+  renderStars(i); renderScore(i);
+  flashCard(i, 'rgba(150,150,255,0.15)');
+  showFloat(i, '−١', '#aaaaff');
+  sndMinus();
+  updateLeaderboard();
+}
+
+// ===== LEADERBOARD =====
+function getNetScore(i) { return Math.max(0, scores[i] - wrongCounts[i]); }
+
+function updateLeaderboard() {
+  const ranked = [0,1,2,3,4,5].sort((a,b) => getNetScore(b) - getNetScore(a));
+  const lb = document.getElementById('leaderboard');
+  // remove all lead-items
+  lb.querySelectorAll('.lead-item').forEach(e => e.remove());
+
+  const medals = ['🥇','🥈','🥉'];
+  const rankClasses = ['r1','r2','r3'];
+
+  ranked.forEach((teamIdx, rank) => {
+    // Update rank badge on card
+    const badge = document.getElementById(`rank-${teamIdx}`);
+    badge.textContent = medals[rank] || (rank+1);
+    badge.className = 'rank-badge ' + (rankClasses[rank] || '');
+
+    // Add to leaderboard strip (top 6)
+    const item = document.createElement('div');
+    item.className = `lead-item ${rank===0?'first':rank===1?'second':rank===2?'third':''}`;
+    item.innerHTML = `<span class="lead-rank">${medals[rank]||rank+1}</span>
+      <span style="color:${TEAM_COLORS[teamIdx].accent}">الفريق ${toAr(teamIdx+1)}</span>
+      <span style="opacity:0.7;font-size:13px;">(${toAr(getNetScore(teamIdx))})</span>`;
+    lb.appendChild(item);
+  });
+}
+
+// ===== ANNOUNCE WINNER =====
+function announceWinner() {
+  const ranked = [0,1,2,3,4,5].sort((a,b) => getNetScore(b) - getNetScore(a));
+  const winner = ranked[0];
+  const c = TEAM_COLORS[winner];
+  const nameEl = document.getElementById('win-name-text');
+  const scoreEl = document.getElementById('win-score-text');
+  nameEl.textContent = `الفريق ${toAr(winner+1)}`;
+  nameEl.style.color = c.accent;
+  nameEl.style.textShadow = `0 0 30px ${c.accent}`;
+  scoreEl.textContent = `النقاط: ${toAr(getNetScore(winner))} نجمة`;
+  document.getElementById('winner-overlay').classList.add('show');
+  sndWin(); bigConfetti();
+}
+function closeWinner() {
+  document.getElementById('winner-overlay').classList.remove('show');
+}
+
+// ===== RESET =====
+function resetAll() {
+  if (!confirm('هل تريدين إعادة ضبط جميع النقاط؟')) return;
+  scores = [0,0,0,0,0,0];
+  wrongCounts = [0,0,0,0,0,0];
+  for (let i = 0; i < 6; i++) { renderStars(i); renderScore(i); }
+  updateLeaderboard();
+}
+
+// ===== INIT =====
+buildCards();
+updateLeaderboard();
+window.addEventListener('resize', () => { confCv.width=innerWidth; confCv.height=innerHeight; });
+</script>
+</body>
+</html>
